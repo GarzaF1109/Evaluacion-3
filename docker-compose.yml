@@ -1,0 +1,96 @@
+# ============================================================
+# Docker Compose - Sistema de Monitoreo de Criptomonedas
+# ============================================================
+
+services:
+  # ============================================================
+  # PostgreSQL Database
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: crypto_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crypto_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crypto_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - crypto_network
+
+  # ============================================================
+  # ETL Service
+  # ============================================================
+  etl:
+    build:
+      context: .
+      dockerfile: Dockerfile.etl
+    container_name: crypto_etl
+    restart: "no"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: crypto_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+      - ./scripts:/app/scripts
+    networks:
+      - crypto_network
+    command: python main_etl.py --init-db -n 50
+
+  # ============================================================
+  # Streamlit Dashboard
+  # ============================================================
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    container_name: crypto_dashboard
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: crypto_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./dashboard:/app/dashboard
+    networks:
+      - crypto_network
+    command: streamlit run dashboard/app.py --server.port=8501 --server.address=0.0.0.0
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  crypto_network:
+    driver: bridge
+    name: crypto_network
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  postgres_data:
+    driver: local
+    name: crypto_postgres_data

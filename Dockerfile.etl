@@ -1,0 +1,38 @@
+# ============================================================
+# Dockerfile para el servicio ETL
+# ============================================================
+
+FROM python:3.11-slim
+
+# Establecer directorio de trabajo
+WORKDIR /app
+
+# Instalar dependencias del sistema
+RUN apt-get update && apt-get install -y \
+    gcc \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiar archivo de requisitos
+COPY requirements.txt .
+
+# Instalar dependencias de Python
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copiar código de la aplicación
+COPY main_etl.py .
+COPY scripts/ ./scripts/
+
+# Crear directorios para datos
+RUN mkdir -p /app/data/raw /app/data/processed
+
+# Variables de entorno por defecto
+ENV PYTHONUNBUFFERED=1
+ENV DB_HOST=postgres
+ENV DB_PORT=5432
+ENV DB_NAME=crypto_db
+ENV DB_USER=postgres
+ENV DB_PASSWORD=postgres123
+
+# Comando por defecto
+CMD ["python", "main_etl.py", "-n", "50"]
